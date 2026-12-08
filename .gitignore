@@ -1,0 +1,13 @@
+# model file created when the script runs
+best_model.pt
+
+# original download (the data/ folder already has the extracted files)
+*.zip
+6.+Turbofan*/
+
+# old output folder
+results/
+
+# Python
+__pycache__/
+venv/
