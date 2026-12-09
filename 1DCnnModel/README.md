@@ -29,7 +29,7 @@ It trains 5 models (about 1 minute) and prints a per-model results table and the
 ensemble's RMSE, MAE, confusion matrix, precision, recall, F1-score, accuracy, error
 
 # Settings
-
+```
 Edit constants of cnn_rul_keras.py:
  SUBSET
 	Default: FD001
@@ -43,3 +43,4 @@ SHOW_EPOCHS
 FAIL_WINDOW
 	 Defaulr: 30
 	 An engine counts as "fails soon" if its RUL is at most this many cycles
+```
