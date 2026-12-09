@@ -6,6 +6,8 @@ from keras import layers
 from sklearn.cluster import KMeans
 
 
+MODEL_NAME = "1D CNN (Keras)"   #Name for top of evaluation.txt
+RESULTS_FILE = "evaluation.txt"        # results are saved here
 DATA_DIR = "../data"
 SUBSET = "FD001"            # FD001 .. FD004
 
@@ -188,8 +190,16 @@ def main():
     X_train, y_train = sliding_windows(norm.transform(train_df))
     X_dev, y_dev = sliding_windows(norm.transform(dev_df))
     X_test, test_units = last_windows(norm.transform(test))
-    print(f"{SUBSET} | engines: {train_df.unit.nunique()} train, {dev_df.unit.nunique()} dev, "
-          f"{len(test_units)} test | window {WINDOW}\n")
+
+    lines = []
+
+    def report(text):
+        print(text)
+        lines.append(text)
+
+    report(f"Model: {MODEL_NAME}\n")
+    report(f"{SUBSET} | engines: {train_df.unit.nunique()} train, {dev_df.unit.nunique()} dev, "
+           f"{len(test_units)} test | window {WINDOW}\n")
 
     def row(cols):
         widths = [4, 10, 8, 12, 12]
@@ -200,7 +210,7 @@ def main():
 
     header = row(["Seed", "Best epoch", "Dev RMSE", "Test RMSE", "Test MAE"])
     if not SHOW_EPOCHS:
-        print(header)
+        report(header)
 
     preds = []
     runs = []
@@ -230,38 +240,45 @@ def main():
         if SHOW_EPOCHS:
             print()
         else:
-            print(rows[-1])
+            report(rows[-1])
         runs.append(run)
         preds.append(pred)
 
     if SHOW_EPOCHS:
-        print(header)
-        print("\n".join(rows))
+        report(header)
+        for r in rows:
+            report(r)
     def mean_std(key):
         values = []
         for r in runs:
             values.append(r[key])
         return f"{np.mean(values):.2f} ± {np.std(values):.2f}"
 
-    print("-" * len(header))
-    print(f"{'Mean ± std':<26}{mean_std('rmse'):>14}{mean_std('mae'):>14}")
+    report("-" * len(header))
+    report(f"{'Mean ± std':<26}{mean_std('rmse'):>14}{mean_std('mae'):>14}")
 
     ensemble = np.mean(preds, axis=0)
     ens = all_metrics(ensemble, true_rul)
     n_soon = ens["tp"] + ens["fn"]
 
-    print(f"\nEnsemble of {len(SEEDS)} models, held-out test set ({len(true_rul)} engines)")
-    print(f"  RMSE       {ens['rmse']:7.2f}  cycles")
-    print(f"  MAE        {ens['mae']:7.2f}  cycles")
-    print(f"\n  Fails within {FAIL_WINDOW} cycles? ({n_soon} of {len(true_rul)} engines do)")
-    print(f"                   predicted: fails soon   predicted: safe")
-    print(f"  actual: fails soon      TP = {ens['tp']:<3}             FN = {ens['fn']}")
-    print(f"  actual: safe            FP = {ens['fp']:<3}             TN = {ens['tn']}")
-    print(f"  Precision  {ens['precision']:7.3f}  TP / (TP + FP)")
-    print(f"  Recall     {ens['recall']:7.3f}  TP / (TP + FN)")
-    print(f"  F1-score   {ens['f1']:7.3f}  2PR / (P + R)")
-    print(f"  Accuracy   {ens['accuracy']:7.3f}  (TP + TN) / total")
-    print(f"  Error      {ens['error']:7.3f}  (FP + FN) / total = 1 - accuracy")
+    report(f"\nEnsemble of {len(SEEDS)} models, held-out test set ({len(true_rul)} engines)")
+    report(f"  RMSE       {ens['rmse']:7.2f}  cycles")
+    report(f"  MAE        {ens['mae']:7.2f}  cycles")
+    report(f"\n  Fails within {FAIL_WINDOW} cycles? ({n_soon} of {len(true_rul)} engines do)")
+    report(f"                   predicted: fails soon   predicted: safe")
+    report(f"  actual: fails soon      TP = {ens['tp']:<3}             FN = {ens['fn']}")
+    report(f"  actual: safe            FP = {ens['fp']:<3}             TN = {ens['tn']}")
+    report(f"  Precision  {ens['precision']:7.3f}")
+    report(f"  Recall     {ens['recall']:7.3f}")
+    report(f"  F1-score   {ens['f1']:7.3f}")
+    report(f"  Accuracy   {ens['accuracy']:7.3f}")
+    report(f"  Error      {ens['error']:7.3f}")
+
+    # save everything that was reported, with the model name on top
+    f = open(RESULTS_FILE, "w")
+    f.write("\n".join(lines) + "\n")
+    f.close()
+    print(f"\nResults saved to {RESULTS_FILE}")
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ python cnn_rul_keras.py
 ```
 
 It trains 5 models (about 1 minute) and prints a per-model results table and the
-ensemble's RMSE, MAE, confusion matrix, precision, recall, F1-score, accuracy, error and ROC-AUC.
+ensemble's RMSE, MAE, confusion matrix, precision, recall, F1-score, accuracy, error
 
 # Settings
 
