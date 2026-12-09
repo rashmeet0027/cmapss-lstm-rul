@@ -6,7 +6,7 @@ from keras import layers
 from sklearn.cluster import KMeans
 
 
-DATA_DIR = "../CMAPSSData"
+DATA_DIR = "../data"
 SUBSET = "FD001"            # FD001 .. FD004
 
 if SUBSET in ("FD001", "FD003"):
