@@ -15,10 +15,9 @@ FAIL_WINDOW = 30                  # classification: true RUL <= 30 cycles = "fai
 # fix the seed for the train/dev split so we get the same 20 dev engines every run
 np.random.seed(42)
 
-# ----------------------------------------------------------
+
 # 1. Load the data
-# ----------------------------------------------------------
-# the files have no header, so we name the 26 columns ourselves:
+# the files have no header, so we name the 26 columns ourselves
 # engine id, cycle number, 3 operating settings, 21 sensors (s1..s21)
 columns = ["unit", "cycle", "setting1", "setting2", "setting3"]
 for i in range(1, 22):
@@ -39,10 +38,9 @@ train_data["RUL"] = train_data["unit"].map(max_cycle) - train_data["cycle"]
 # Cap the training RUL at 125 (a brand new engine and a slightly used one look the same in the sensors)
 train_data["RUL"] = train_data["RUL"].clip(upper=125)
 
-# ----------------------------------------------------------
+
 # 2. Split: train (80 engines) and dev (20 engines)
-#    The test set is the official test file and is only used at the end.
-# ----------------------------------------------------------
+#The test set is the official test file and is only used at the end.
 # we split by ENGINE, not by row. If rows from the same engine ended up in both
 # train and dev, the dev score would look better than it really is.
 engines = train_data["unit"].unique()
@@ -53,9 +51,8 @@ dev_engines = engines[:20]
 dev_data = train_data[train_data["unit"].isin(dev_engines)].copy()
 train_data = train_data[~train_data["unit"].isin(dev_engines)].copy()
 
-# ----------------------------------------------------------
+
 # 3. Preprocessing
-# ----------------------------------------------------------
 # These are the sensors we keep. The other 6 (s1, s5, s10, s16, s18, s19)
 # never change in FD001, so they don't tell us anything about wear.
 sensors = ["s2", "s3", "s4", "s6", "s7", "s8", "s9", "s11", "s12", "s13", "s14", "s15", "s17", "s20", "s21"]
@@ -103,9 +100,7 @@ y_train = torch.tensor(y_train / 125, dtype=torch.float32)
 X_dev = torch.tensor(X_dev, dtype=torch.float32)
 X_test = torch.tensor(X_test, dtype=torch.float32)
 
-# ----------------------------------------------------------
 # 4. LSTM model
-# ----------------------------------------------------------
 # The LSTM reads the 30 cycles one at a time and keeps a "memory" (hidden state)
 # of what it has seen so far. After the last cycle, a linear layer turns that
 # memory into one number: the predicted RUL.
@@ -121,9 +116,7 @@ class LSTMModel(nn.Module):
         last_step = output[:, -1, :]      # output at the last cycle of the sequence
         return self.fc(last_step).squeeze()
 
-# ----------------------------------------------------------
 # 5. Metrics
-# ----------------------------------------------------------
 def rmse(pred, true):
     return np.sqrt(np.mean((pred - true) ** 2))
 
@@ -162,13 +155,11 @@ def all_metrics(pred, true):
             "precision": precision, "recall": recall, "f1": f1,
             "accuracy": 1 - error, "error": error}
 
-# ----------------------------------------------------------
 # 6. Train one model per seed and evaluate it on the test set
-# ----------------------------------------------------------
 epochs = 20       # number of passes over the whole training set
 batch_size = 256  # number of sequences per weight update
 
-# everything we print is also saved to evaluation.txt
+# everything printed is saved to evaluation.txt
 lines = []
 def report(text):
     print(text)
@@ -232,9 +223,7 @@ maes = [r["mae"] for r in runs]
 report("-" * 54)
 report(f"{'Mean ± std':<26}{np.mean(rmses):>8.2f} ± {np.std(rmses):.2f}{np.mean(maes):>8.2f} ± {np.std(maes):.2f}")
 
-# ----------------------------------------------------------
 # 7. Ensemble: average the predictions of the 5 models
-# ----------------------------------------------------------
 ensemble = np.mean(preds, axis=0)
 ens = all_metrics(ensemble, test_rul)
 n_soon = ens["tp"] + ens["fn"]
