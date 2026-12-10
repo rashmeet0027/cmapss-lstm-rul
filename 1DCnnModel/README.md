@@ -22,7 +22,7 @@ pip install tensorflow scikit-learn pandas
 
 ```
 source .venv/bin/activate
-python cnn_rul_keras.py
+python 1Dcnn_rul.py
 ```
 
 It trains 5 models (about 1 minute) and prints a per-model results table and the
@@ -30,7 +30,7 @@ ensemble's RMSE, MAE, confusion matrix, precision, recall, F1-score, accuracy, e
 
 # Settings
 ```
-Edit constants of cnn_rul_keras.py:
+Edit constants of 1Dcnn_rul.py:
  SUBSET
 	Default: FD001
 	 Dataset to use: FD001 to FD004
