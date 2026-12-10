@@ -8,10 +8,7 @@ RESULTS_FILE = "evaluation.txt"
 DATA_DIR = "../data"
 SUBSET = "FD001"
 
-if SUBSET == "FD001" or SUBSET == "FD003":
-    WINDOW = 40
-else:
-    WINDOW = 30
+BATCH = 40
 
 RUL_CAP = 125
 DEV_FRAC = 0.2
@@ -83,8 +80,8 @@ def make_batch(df):
         rows = df[df["unit"] == engine]
         sensors = rows[SENSORS].values
         rul = rows["RUL"].values
-        for end in range(WINDOW, len(rows) + 1):
-            X.append(sensors[end - WINDOW:end])
+        for end in range(BATCH, len(rows) + 1):
+            X.append(sensors[end - BATCH:end])
             y.append(rul[end - 1])
     return np.array(X, np.float32), np.array(y, np.float32)
 
@@ -94,15 +91,15 @@ def last_batch(df):
     for engine in sorted(df["unit"].unique()):
         sensors = df[df["unit"] == engine][SENSORS].values
 
-        while len(sensors) < WINDOW:
+        while len(sensors) < BATCH:
             sensors = np.vstack([sensors[:1], sensors])
-        X.append(sensors[-WINDOW:])
+        X.append(sensors[-BATCH:])
     return np.array(X, np.float32)
 
 
 def build_model():
     init = keras.initializers.GlorotNormal()
-    inputs = keras.Input(shape=(WINDOW, len(SENSORS)))
+    inputs = keras.Input(shape=(BATCH, len(SENSORS)))
     x = layers.Conv1D(FILTERS, KERNEL, padding="same", activation="tanh", kernel_initializer=init)(inputs)
     x = layers.Conv1D(FILTERS, KERNEL, padding="same", activation="tanh", kernel_initializer=init)(x)
     x = layers.Conv1D(FILTERS, KERNEL, padding="same", activation="tanh", kernel_initializer=init)(x)
@@ -170,7 +167,7 @@ def main():
 
     report(f"Model: {MODEL_NAME}\n")
     report(f"{SUBSET} | engines: {train_part['unit'].nunique()} train, {dev_part['unit'].nunique()} dev, "
-           f"{len(X_test)} test | window {WINDOW}\n")
+           f"{len(X_test)} test | window {BATCH}\n")
     report("Seed  Best epoch  Dev RMSE     Test RMSE      Test MAE")
 
     all_predictions = []
