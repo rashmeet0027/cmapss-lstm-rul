@@ -1,4 +1,4 @@
-Model: 1D CNN (Keras)
+Model: 1D CNN
 
 FD001 | engines: 80 train, 20 dev, 100 test | window 40
 
