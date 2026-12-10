@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 from keras import layers
 
-MODEL_NAME = "1D CNN (Keras)"
+MODEL_NAME = "1D CNN"
 RESULTS_FILE = "evaluation.txt"
 DATA_DIR = "../data"
 SUBSET = "FD001"
