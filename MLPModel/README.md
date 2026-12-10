@@ -21,8 +21,8 @@ It trains 5 models (seeds 0 to 4, about 1 minute) and prints a per-model results
 ensemble's RMSE, MAE, confusion matrix, precision, recall, F1-score, accuracy, error.
 The Linear Regression baseline results are printed at the bottom. Everything is saved to evaluation.txt.
 
-You will see a ConvergenceWarning from scikit-learn. That is expected, the MLP stops at 300 iterations
-(we tried more iterations and the dev RMSE got slightly worse).
+A ConvergenceWarning from scikit-learn is expected. The MLP stops at 300 iterations
+(more iterations made the dev RMSE slightly worse).
 
 # Settings
 ```
