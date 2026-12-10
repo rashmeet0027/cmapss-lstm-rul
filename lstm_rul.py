@@ -49,7 +49,7 @@ dev_engines = engines[:20]
 
 is_dev = train_data["unit"].isin(dev_engines)
 dev_data = train_data[is_dev].copy()
-train_data = train_data[~is_dev].copy()
+train_data = train_data[is_dev == False].copy()
 
 
 # 3. Preprocessing
