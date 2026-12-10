@@ -33,7 +33,7 @@ ensemble's RMSE, MAE, confusion matrix, precision, recall, F1-score, accuracy, e
 Edit constants of 1Dcnn_rul.py:
  SUBSET
 	Default: FD001
-	 Dataset to use: FD001 to FD004
+	 Dataset to use: FD001, FD002, FD003, FD004
 DATA_DIR:
 	Defualt: ../CMAPSSData
 	Path to the dataset folder
