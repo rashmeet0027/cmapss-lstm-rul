@@ -1,26 +1,23 @@
 Model: LSTM (PyTorch)
+FD001, 80 train engines, 20 dev engines, 100 test engines, window = 30
 
-FD001 | engines: 80 train, 20 dev, 100 test | window 30
+Seed 0: best epoch 7/20, dev RMSE 12.37, test RMSE 16.18, test MAE 12.20
+Seed 1: best epoch 11/20, dev RMSE 12.74, test RMSE 15.90, test MAE 11.70
+Seed 2: best epoch 9/20, dev RMSE 12.51, test RMSE 15.66, test MAE 11.74
+Seed 3: best epoch 12/20, dev RMSE 12.75, test RMSE 15.79, test MAE 11.83
+Seed 4: best epoch 12/20, dev RMSE 12.55, test RMSE 16.03, test MAE 11.82
 
-Seed  Best epoch  Dev RMSE     Test RMSE      Test MAE
-   0      7 / 20     12.37         16.18         12.20
-   1     11 / 20     12.74         15.90         11.70
-   2      9 / 20     12.51         15.66         11.74
-   3     12 / 20     12.75         15.79         11.83
-   4     12 / 20     12.55         16.03         11.82
-------------------------------------------------------
-Mean ± std                   15.91 ± 0.18   11.86 ± 0.18
+Average over all seeds: test RMSE 15.91 (std 0.18), test MAE 11.86 (std 0.18)
 
-Ensemble of 5 models, held-out test set (100 engines)
-  RMSE         15.48  cycles
-  MAE          11.51  cycles
+Ensemble of the 5 models on the test set (100 engines):
+RMSE: 15.48 cycles
+MAE: 11.51 cycles
 
-  Fails within 30 cycles? (25 of 100 engines do)
-                   predicted: fails soon   predicted: safe
-  actual: fails soon      TP = 22              FN = 3
-  actual: safe            FP = 1               TN = 74
-  Precision    0.957
-  Recall       0.880
-  F1-score     0.917
-  Accuracy     0.960
-  Error        0.040
+Classification (does the engine fail within 30 cycles?)
+Engines that actually fail within 30 cycles: 25
+TP = 22, FP = 1, FN = 3, TN = 74
+Precision: 0.957
+Recall: 0.880
+F1-score: 0.917
+Accuracy: 0.960
+Error: 0.040
