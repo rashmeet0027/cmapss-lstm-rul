@@ -7,10 +7,12 @@ import pandas as pd
 import torch
 import torch.nn as nn
 
-MODEL_NAME = "LSTM (PyTorch)"     # name at the top of evaluation.txt
-RESULTS_FILE = "evaluation.txt"   # results are saved here
-SEEDS = [0, 1, 2, 3, 4]           # train 5 models with different seeds
-FAIL_WINDOW = 30                  # classification: true RUL <= 30 cycles = "fails soon"
+seeds = [0, 1, 2, 3, 4]  # train 5 models with different seeds
+fail_window = 30  # for classification: true RUL <= 30 cycles means "fails soon"
+max_rul = 125  # cap for the training RUL
+window = 30  # number of cycles the LSTM looks at
+epochs = 20
+batch_size = 256
 
 # fix the seed for the train/dev split so we get the same 20 dev engines every run
 np.random.seed(42)
@@ -23,33 +25,31 @@ columns = ["unit", "cycle", "setting1", "setting2", "setting3"]
 for i in range(1, 22):
     columns.append("s" + str(i))
 
-# values are separated by spaces, not commas
 train_data = pd.read_csv("data/train_FD001.txt", sep=r"\s+", header=None, names=columns)
 test_data = pd.read_csv("data/test_FD001.txt", sep=r"\s+", header=None, names=columns)
-# true remaining life of each test engine (one number per engine)
-# NOT capped, so we are scored against the real answers (same as the CNN)
+# true remaining life of each test engine
+# NOT capped, so we are scored against the real answers
 test_rul = pd.read_csv("data/RUL_FD001.txt", header=None)[0].values
 
-# training engines run until they fail, so:
-# RUL = last cycle of the engine - current cycle
+# training engines run until they fail, so RUL = last cycle - current cycle
 max_cycle = train_data.groupby("unit")["cycle"].max()
 train_data["RUL"] = train_data["unit"].map(max_cycle) - train_data["cycle"]
 
-# Cap the training RUL at 125 (a brand new engine and a slightly used one look the same in the sensors)
-train_data["RUL"] = train_data["RUL"].clip(upper=125)
+# cap the training RUL (a brand new engine and a slightly used one look the same in the sensors)
+train_data["RUL"] = train_data["RUL"].clip(upper=max_rul)
 
 
 # 2. Split: train (80 engines) and dev (20 engines)
-#The test set is the official test file and is only used at the end.
+# The test set is the official test file and is only used at the end.
 # we split by ENGINE, not by row. If rows from the same engine ended up in both
 # train and dev, the dev score would look better than it really is.
 engines = train_data["unit"].unique()
 np.random.shuffle(engines)
 dev_engines = engines[:20]
 
-# isin() checks if each row's engine is one of the dev engines, ~ means NOT
-dev_data = train_data[train_data["unit"].isin(dev_engines)].copy()
-train_data = train_data[~train_data["unit"].isin(dev_engines)].copy()
+is_dev = train_data["unit"].isin(dev_engines)
+dev_data = train_data[is_dev].copy()
+train_data = train_data[~is_dev].copy()
 
 
 # 3. Preprocessing
@@ -57,7 +57,7 @@ train_data = train_data[~train_data["unit"].isin(dev_engines)].copy()
 # never change in FD001, so they don't tell us anything about wear.
 sensors = ["s2", "s3", "s4", "s6", "s7", "s8", "s9", "s11", "s12", "s13", "s14", "s15", "s17", "s20", "s21"]
 
-# Normalize each sensor to mean 0 and std 1, using the mean and std of the TRAINING data only
+# normalize using the mean and std of the TRAINING data only
 # (using dev/test statistics would leak information from data the model shouldn't see)
 mean = train_data[sensors].mean()
 std = train_data[sensors].std()
@@ -65,10 +65,7 @@ train_data[sensors] = (train_data[sensors] - mean) / std
 dev_data[sensors] = (dev_data[sensors] - mean) / std
 test_data[sensors] = (test_data[sensors] - mean) / std
 
-# The LSTM looks at 30 cycles at a time instead of a single row.
-# The label for each sequence is the RUL at its last cycle.
-window = 30
-
+# the LSTM looks at 30 cycles at a time; the label is the RUL at the last cycle
 def make_sequences(data):
     X = []
     y = []
@@ -85,7 +82,7 @@ def make_sequences(data):
 X_train, y_train = make_sequences(train_data)
 X_dev, y_dev = make_sequences(dev_data)
 
-# For the test set we only use the last 30 cycles of each engine,
+# for the test set we only use the last 30 cycles of each engine,
 # because we want one prediction per engine at the point where its data stops
 X_test = []
 for engine in test_data["unit"].unique():
@@ -93,10 +90,9 @@ for engine in test_data["unit"].unique():
     X_test.append(engine_data[sensors].values[-window:])
 X_test = np.array(X_test)
 
-# Convert to tensors (PyTorch's version of numpy arrays).
-# Divide RUL by 125 so the targets are between 0 and 1 (trains much faster).
+# divide RUL by max_rul so the targets are between 0 and 1 (trains much faster)
 X_train = torch.tensor(X_train, dtype=torch.float32)
-y_train = torch.tensor(y_train / 125, dtype=torch.float32)
+y_train = torch.tensor(y_train / max_rul, dtype=torch.float32)
 X_dev = torch.tensor(X_dev, dtype=torch.float32)
 X_test = torch.tensor(X_test, dtype=torch.float32)
 
@@ -113,7 +109,7 @@ class LSTMModel(nn.Module):
 
     def forward(self, x):
         output, _ = self.lstm(x)
-        last_step = output[:, -1, :]      # output at the last cycle of the sequence
+        last_step = output[:, -1, :]  # output at the last cycle of the sequence
         return self.fc(last_step).squeeze()
 
 # 5. Metrics
@@ -130,24 +126,20 @@ def all_metrics(pred, true):
     fn = 0
     tn = 0
     for i in range(len(true)):
-        if true[i] <= FAIL_WINDOW and pred[i] <= FAIL_WINDOW:
+        actual_soon = true[i] <= fail_window
+        predicted_soon = pred[i] <= fail_window
+        if actual_soon and predicted_soon:
             tp += 1
-        elif true[i] > FAIL_WINDOW and pred[i] <= FAIL_WINDOW:
+        elif predicted_soon:
             fp += 1
-        elif true[i] <= FAIL_WINDOW and pred[i] > FAIL_WINDOW:
+        elif actual_soon:
             fn += 1
         else:
             tn += 1
 
-    precision = 0.0
-    if tp + fp > 0:
-        precision = tp / (tp + fp)
-    recall = 0.0
-    if tp + fn > 0:
-        recall = tp / (tp + fn)
-    f1 = 0.0
-    if precision + recall > 0:
-        f1 = 2 * precision * recall / (precision + recall)
+    precision = tp / (tp + fp) if tp + fp > 0 else 0.0
+    recall = tp / (tp + fn) if tp + fn > 0 else 0.0
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall > 0 else 0.0
     error = (fp + fn) / (tp + fp + fn + tn)
 
     return {"rmse": rmse(pred, true), "mae": mae(pred, true),
@@ -156,50 +148,40 @@ def all_metrics(pred, true):
             "accuracy": 1 - error, "error": error}
 
 # 6. Train one model per seed and evaluate it on the test set
-epochs = 20       # number of passes over the whole training set
-batch_size = 256  # number of sequences per weight update
-
-# everything printed is saved to evaluation.txt
-lines = []
-def report(text):
-    print(text)
-    lines.append(text)
-
-report("Model: " + MODEL_NAME + "\n")
-report("FD001 | engines: 80 train, 20 dev, " + str(len(test_rul)) + " test | window " + str(window) + "\n")
-report(f"{'Seed':>4}  {'Best epoch':>10}  {'Dev RMSE':>8}  {'Test RMSE':>12}  {'Test MAE':>12}")
+# everything we print also gets added to this string, so we can save it to a file at the end
+output = "Model: LSTM (PyTorch)\n"
+output += "FD001, 80 train engines, 20 dev engines, " + str(len(test_rul)) + " test engines, window = " + str(window) + "\n\n"
+print(output)
 
 preds = []
 runs = []
-for seed in SEEDS:
+for seed in seeds:
     torch.manual_seed(seed)
     model = LSTMModel()
-    loss_function = nn.MSELoss()   # mean squared error, since this is regression
+    loss_function = nn.MSELoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
 
-    # Keep the model from the epoch with the lowest dev RMSE (to avoid overfitting)
+    # keep the model from the epoch with the lowest dev RMSE (to avoid overfitting)
     best_dev_rmse = 1000
     best_epoch = 0
 
     for epoch in range(epochs):
         model.train()
-        # shuffle the training sequences every epoch, then go through them in batches
         shuffled = torch.randperm(len(X_train))
         for i in range(0, len(X_train), batch_size):
             batch = shuffled[i:i + batch_size]
-            optimizer.zero_grad()                              # clear old gradients
-            prediction = model(X_train[batch])                 # forward pass
-            loss = loss_function(prediction, y_train[batch])   # how wrong we are
-            loss.backward()                                    # compute gradients
-            optimizer.step()                                   # update the weights
+            optimizer.zero_grad()
+            prediction = model(X_train[batch])
+            loss = loss_function(prediction, y_train[batch])
+            loss.backward()
+            optimizer.step()
 
         # check performance on the dev set after every epoch
         model.eval()
-        with torch.no_grad():   # no training here, just predictions
-            dev_pred = model(X_dev).numpy() * 125   # multiply by 125 to get back to cycles
+        with torch.no_grad():
+            dev_pred = model(X_dev).numpy() * max_rul  # back to cycles
         dev_rmse = rmse(dev_pred, y_dev)
 
-        # save the model whenever it is the best one so far on dev
         if dev_rmse < best_dev_rmse:
             best_dev_rmse = dev_rmse
             best_epoch = epoch + 1
@@ -209,40 +191,45 @@ for seed in SEEDS:
     model.load_state_dict(torch.load("best_model.pt"))
     model.eval()
     with torch.no_grad():
-        test_pred = np.clip(model(X_test).numpy() * 125, 0, None)
+        test_pred = np.clip(model(X_test).numpy() * max_rul, 0, None)
 
     run = all_metrics(test_pred, test_rul)
     runs.append(run)
     preds.append(test_pred)
-    report(f"{seed:>4}  {str(best_epoch) + ' / ' + str(epochs):>10}  {best_dev_rmse:>8.2f}  "
-           f"{run['rmse']:>12.2f}  {run['mae']:>12.2f}")
+
+    line = (f"Seed {seed}: best epoch {best_epoch}/{epochs}, dev RMSE {best_dev_rmse:.2f}, "
+            f"test RMSE {run['rmse']:.2f}, test MAE {run['mae']:.2f}")
+    print(line)
+    output += line + "\n"
 
 # average and spread over the 5 seeds
-rmses = [r["rmse"] for r in runs]
-maes = [r["mae"] for r in runs]
-report("-" * 54)
-report(f"{'Mean ± std':<26}{np.mean(rmses):>8.2f} ± {np.std(rmses):.2f}{np.mean(maes):>8.2f} ± {np.std(maes):.2f}")
+rmses = []
+maes = []
+for r in runs:
+    rmses.append(r["rmse"])
+    maes.append(r["mae"])
+summary = f"\nAverage over all seeds: test RMSE {np.mean(rmses):.2f} (std {np.std(rmses):.2f}), test MAE {np.mean(maes):.2f} (std {np.std(maes):.2f})\n"
+print(summary)
+output += summary
 
 # 7. Ensemble: average the predictions of the 5 models
 ensemble = np.mean(preds, axis=0)
 ens = all_metrics(ensemble, test_rul)
-n_soon = ens["tp"] + ens["fn"]
 
-report(f"\nEnsemble of {len(SEEDS)} models, held-out test set ({len(test_rul)} engines)")
-report(f"  RMSE       {ens['rmse']:7.2f}  cycles")
-report(f"  MAE        {ens['mae']:7.2f}  cycles")
-report(f"\n  Fails within {FAIL_WINDOW} cycles? ({n_soon} of {len(test_rul)} engines do)")
-report(f"                   predicted: fails soon   predicted: safe")
-report(f"  actual: fails soon      TP = {ens['tp']:<3}             FN = {ens['fn']}")
-report(f"  actual: safe            FP = {ens['fp']:<3}             TN = {ens['tn']}")
-report(f"  Precision  {ens['precision']:7.3f}")
-report(f"  Recall     {ens['recall']:7.3f}")
-report(f"  F1-score   {ens['f1']:7.3f}")
-report(f"  Accuracy   {ens['accuracy']:7.3f}")
-report(f"  Error      {ens['error']:7.3f}")
+results = "\nEnsemble of the 5 models on the test set (" + str(len(test_rul)) + " engines):\n"
+results += f"RMSE: {ens['rmse']:.2f} cycles\n"
+results += f"MAE: {ens['mae']:.2f} cycles\n"
+results += "\nClassification (does the engine fail within " + str(fail_window) + " cycles?)\n"
+results += "Engines that actually fail within " + str(fail_window) + " cycles: " + str(ens["tp"] + ens["fn"]) + "\n"
+results += "TP = " + str(ens["tp"]) + ", FP = " + str(ens["fp"]) + ", FN = " + str(ens["fn"]) + ", TN = " + str(ens["tn"]) + "\n"
+results += f"Precision: {ens['precision']:.3f}\n"
+results += f"Recall: {ens['recall']:.3f}\n"
+results += f"F1-score: {ens['f1']:.3f}\n"
+results += f"Accuracy: {ens['accuracy']:.3f}\n"
+results += f"Error: {ens['error']:.3f}\n"
+print(results)
+output += results
 
-# save everything that was reported, with the model name on top
-f = open(RESULTS_FILE, "w", encoding="utf-8")
-f.write("\n".join(lines) + "\n")
-f.close()
-print("\nResults saved to " + RESULTS_FILE)
+with open("evaluation.txt", "w", encoding="utf-8") as f:
+    f.write(output)
+print("Results saved to evaluation.txt")
