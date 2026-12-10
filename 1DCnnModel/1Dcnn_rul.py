@@ -32,6 +32,8 @@ COLUMNS = ["unit", "cycle", "set1", "set2", "set3",
 SENSORS = ["s2", "s3", "s4", "s7", "s8", "s9", "s11", "s12", "s13", "s14", "s15", "s17", "s20", "s21"]
 
 
+
+"""Downlaod the data from the path"""
 def load_data():
     train = pd.read_csv(f"{DATA_DIR}/train_{SUBSET}.txt", sep=r"\s+", header=None, names=COLUMNS)
     test = pd.read_csv(f"{DATA_DIR}/test_{SUBSET}.txt", sep=r"\s+", header=None, names=COLUMNS)
@@ -46,6 +48,7 @@ def load_data():
     return train, test, true_rul
 
 
+"""Split the data to train and dev"""
 def split_data(train):
     engines = train["unit"].unique()
     rng = np.random.RandomState(SPLIT_SEED)
@@ -57,7 +60,7 @@ def split_data(train):
     dev_part = train[train["unit"].isin(dev_engines)]
     return train_part, dev_part
 
-
+"""Normalize the sensors"""
 def normalize(train_part, df):
     values = df[SENSORS].values.astype(np.float32)
     for condition in train_part["condition"].unique():
@@ -72,34 +75,40 @@ def normalize(train_part, df):
     df[SENSORS] = values
     return df
 
-
+"""Create the windows for the model"""
 def make_batch(df):
     X = []
     y = []
     for engine in sorted(df["unit"].unique()):
         rows = df[df["unit"] == engine]
         sensors = rows[SENSORS].values
+
         rul = rows["RUL"].values
         for end in range(BATCH, len(rows) + 1):
             X.append(sensors[end - BATCH:end])
             y.append(rul[end - 1])
+
     return np.array(X, np.float32), np.array(y, np.float32)
 
-
+"""Retain the previous window"""
 def last_batch(df):
     X = []
+
     for engine in sorted(df["unit"].unique()):
         sensors = df[df["unit"] == engine][SENSORS].values
 
         while len(sensors) < BATCH:
             sensors = np.vstack([sensors[:1], sensors])
         X.append(sensors[-BATCH:])
+
     return np.array(X, np.float32)
 
 
+"""Building the model using keras"""
 def build_model():
     init = keras.initializers.GlorotNormal()
     inputs = keras.Input(shape=(BATCH, len(SENSORS)))
+
     x = layers.Conv1D(FILTERS, KERNEL, padding="same", activation="tanh", kernel_initializer=init)(inputs)
     x = layers.Conv1D(FILTERS, KERNEL, padding="same", activation="tanh", kernel_initializer=init)(x)
     x = layers.Conv1D(FILTERS, KERNEL, padding="same", activation="tanh", kernel_initializer=init)(x)
@@ -117,6 +126,7 @@ def build_model():
     return model
 
 
+"""Get the evaluation metrics"""
 def evaluate(pred, true):
     rmse = float(np.sqrt(np.mean((pred - true) ** 2)))
     mae = float(np.mean(np.abs(pred - true)))
@@ -153,6 +163,8 @@ def evaluate(pred, true):
 
 
 def main():
+
+    """Split the data, make batches"""
     train, test, true_rul = load_data()
     train_part, dev_part = split_data(train)
     X_train, y_train = make_batch(normalize(train_part, train_part))
@@ -161,6 +173,7 @@ def main():
 
     lines = []
 
+    """Function helper to cretate the evaluation text file"""
     def report(text):
         print(text)
         lines.append(text)
@@ -173,6 +186,7 @@ def main():
     all_predictions = []
     test_rmses = []
     test_maes = []
+    """Run the model with the diffrent seeds"""
     for seed in SEEDS:
         keras.backend.clear_session()
         keras.utils.set_random_seed(seed)
